@@ -8,6 +8,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v4"
 
+	"github.com/sudo-init-do/creator_marketplace/internal/auth"
 	"github.com/sudo-init-do/creator_marketplace/internal/db"
 )
 
@@ -16,7 +17,10 @@ func main() {
 	_ = godotenv.Load()
 
 	// Connect to Postgres
-	db.Connect()
+	database := db.Connect()
+
+	// Initialize auth module with DB
+	auth.Init(database)
 
 	// Initialize Echo
 	e := echo.New()
@@ -26,7 +30,11 @@ func main() {
 		return c.String(http.StatusOK, "Creator Marketplace API is running smoothly!")
 	})
 
-	// TODO: add routes (auth, wallet, marketplace)
+	// Auth routes
+	e.POST("/auth/signup", auth.Signup)
+	e.POST("/auth/login", auth.Login)
+
+	// TODO: add wallet, marketplace, chat routes here later
 
 	// Start server
 	port := os.Getenv("PORT")

@@ -1,11 +1,8 @@
--- Create application user
-CREATE ROLE appuser WITH LOGIN PASSWORD 'apppass';
-GRANT ALL PRIVILEGES ON DATABASE appdb TO appuser;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
--- Create tables
 CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    role VARCHAR(20) NOT NULL,
+    role VARCHAR(20) NOT NULL, -- supporter | creator | admin
     name TEXT NOT NULL,
     email TEXT UNIQUE NOT NULL,
     password_hash TEXT NOT NULL,
@@ -27,7 +24,7 @@ CREATE TABLE IF NOT EXISTS transactions (
     receiver_id UUID REFERENCES users(id),
     amount BIGINT NOT NULL,
     status VARCHAR(20) DEFAULT 'pending',
-    type VARCHAR(20) NOT NULL,
+    type VARCHAR(20) NOT NULL, -- support | withdrawal
     created_at TIMESTAMP DEFAULT now()
 );
 
