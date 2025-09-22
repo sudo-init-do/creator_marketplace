@@ -13,14 +13,12 @@ import (
 )
 
 func main() {
-	// Load environment variables (only when running locally)
+	// Load .env file (only locally)
 	_ = godotenv.Load()
 
 	// Connect to Postgres
 	database := db.Connect()
-
-	// Initialize auth module with DB
-	auth.Init(database)
+	auth.Init(database) // Pass DB connection to auth package
 
 	// Initialize Echo
 	e := echo.New()
@@ -34,15 +32,12 @@ func main() {
 	e.POST("/auth/signup", auth.Signup)
 	e.POST("/auth/login", auth.Login)
 
-	// TODO: add wallet, marketplace, chat routes here later
-
 	// Start server
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8081"
 	}
-
-	log.Printf("Server starting on :%s\n", port)
+	log.Printf("🚀 Server starting on :%s\n", port)
 	if err := e.Start(":" + port); err != nil {
 		log.Fatal(err)
 	}

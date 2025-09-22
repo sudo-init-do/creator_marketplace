@@ -1,68 +1,66 @@
 package auth
 
 import (
-    "database/sql"
-    "net/http"
-    "os"
-    "time"
+	"database/sql"
+	"net/http"
 
-    "github.com/golang-jwt/jwt/v5"
-    "github.com/labstack/echo/v4"
-    "golang.org/x/crypto/bcrypt"
+	"github.com/labstack/echo/v4"
 )
 
 var DB *sql.DB
-var jwtSecret = []byte(os.Getenv("JWT_SECRET"))
 
 func Init(db *sql.DB) {
-    DB = db
+	DB = db
 }
 
+// Signup registers a new user
 func Signup(c echo.Context) error {
-    var req SignupRequest
-    if err := c.Bind(&req); err != nil {
-        return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
-    }
+	var req SignupRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
 
-    hashed, _ := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hashed, err := HashPassword(req.Password)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "could not hash password"})
+	}
 
-    _, err := DB.Exec(
-        "INSERT INTO users (email, password_hash, display_name, role) VALUES ($1, $2, $3, $4)",
-        req.Email, string(hashed), req.DisplayName, req.Role,
-    )
-    if err != nil {
-        return c.JSON(http.StatusConflict, map[string]string{"error": "user already exists"})
-    }
+	_, err = DB.Exec(
+		"INSERT INTO users (email, password_hash, display_name, role) VALUES ($1, $2, $3, $4)",
+		req.Email, hashed, req.DisplayName, req.Role,
+	)
+	if err != nil {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "user already exists"})
+	}
 
-    return c.JSON(http.StatusCreated, map[string]string{"message": "user created"})
+	return c.JSON(http.StatusCreated, map[string]string{"message": "user created"})
 }
 
+// Login authenticates a user
 func Login(c echo.Context) error {
-    var req LoginRequest
-    if err := c.Bind(&req); err != nil {
-        return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
-    }
+	var req LoginRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid request"})
+	}
 
-    var user User
-    err := DB.QueryRow("SELECT id, password_hash, role FROM users WHERE email=$1", req.Email).
-        Scan(&user.ID, &user.PasswordHash, &user.Role)
-    if err != nil {
-        return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
-    }
+	var user User
+	err := DB.QueryRow("SELECT id, password_hash, role FROM users WHERE email=$1", req.Email).
+		Scan(&user.ID, &user.PasswordHash, &user.Role)
+	if err != nil {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+	}
 
-    if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)) != nil {
-        return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
-    }
+	if !CheckPassword(user.PasswordHash, req.Password) {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+	}
 
-    token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-        "id":   user.ID,
-        "role": user.Role,
-        "exp":  time.Now().Add(72 * time.Hour).Unix(),
-    })
-    tokenString, _ := token.SignedString(jwtSecret)
+	token, err := GenerateJWT(user.ID, user.Role)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "could not generate token"})
+	}
 
-    return c.JSON(http.StatusOK, map[string]string{
-        "token": tokenString,
-        "role":  user.Role,
-    })
+	return c.JSON(http.StatusOK, map[string]string{
+		"token": token,
+		"role":  user.Role,
+	})
 }
